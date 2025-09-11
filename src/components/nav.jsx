@@ -3,16 +3,16 @@ import { useEffect } from "react";
 
 function Nav() {
   const { pathname } = useLocation();
-console.log(pathname);
+const location =useLocation();
+console.log("i am locaton",location);
 
   // Map of titles
   const TITLES = {
     "/items": "Items",
     "/items/list": "Item List",
     "/items/categories": "Categories",
-    "/items/modifiers": "Modifiers",
-    "/items/discount": "Discounts",
-    "/items/reports": "Item Reports",
+    "/items/Modifires": "Modifiers",
+    "/items/Discount": "Discounts",
 
     "/inventory": "Inventory Management",
     "/inventory/purchase-orders": "Purchase Orders",
@@ -34,8 +34,8 @@ console.log(pathname);
   }, [title]);
 
   return (
-    <header className="h-14 bg-green-600 text-white flex items-center px-6 font-semibold sticky top-0 z-50">
-      {title}
+    <header className="h-14 bg-green-300 text-white flex items-center px-4 sm:px-6 font-semibold sticky top-0 z-50">
+      <h1 className="text-sm sm:text-base md:text-lg truncate">{title}</h1>
     </header>
   );
 }
