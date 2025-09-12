@@ -1,18 +1,16 @@
 import { useLocation } from "react-router-dom";
 import { useEffect } from "react";
+import { FaBars } from "react-icons/fa";
 
-function Nav() {
+function Nav({ onMenuClick }) {
   const { pathname } = useLocation();
-const location =useLocation();
-console.log("i am locaton",location);
 
-  // Map of titles
   const TITLES = {
     "/items": "Items",
     "/items/list": "Item List",
     "/items/categories": "Categories",
-    "/items/Modifires": "Modifiers",
-    "/items/Discount": "Discounts",
+    "/items/modifiers": "Modifiers",
+    "/items/discount": "Discounts",
 
     "/inventory": "Inventory Management",
     "/inventory/purchase-orders": "Purchase Orders",
@@ -25,17 +23,24 @@ console.log("i am locaton",location);
     "/inventory/valuation": "Inventory Valuation",
   };
 
-  // Pick title based on pathname
   const title = TITLES[pathname] || "Dashboard";
 
-  // Update tab title
   useEffect(() => {
     document.title = `${title} - My App`;
   }, [title]);
 
   return (
-    <header className="h-14 bg-green-300 text-white flex items-center px-4 sm:px-6 font-semibold sticky top-0 z-50">
-      <h1 className="text-sm sm:text-base md:text-lg truncate">{title}</h1>
+    <header className="h-14 bg-green-600 text-white flex items-center px-4 font-semibold sticky top-0 z-50">
+      {/* Navbar menu button (mobile) */}
+      <button
+        className="lg:hidden mr-3 p-2 hover:bg-green-700 rounded"
+        onClick={onMenuClick}
+        aria-label="Open menu"
+      >
+        <FaBars />
+      </button>
+
+      <h1 className="text-base sm:text-lg truncate">{title}</h1>
     </header>
   );
 }

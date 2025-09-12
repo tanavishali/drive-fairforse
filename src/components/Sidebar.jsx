@@ -1,25 +1,66 @@
+import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  FaChartBar,
+  FaBoxOpen,
+  FaUserFriends,
+  FaPuzzlePiece,
+  FaQuestionCircle,
+  FaShoppingBasket,
+  FaUserTie,
+  FaBars,
+} from "react-icons/fa";
+import { IoSettingsSharp } from "react-icons/io5";
 
-const linkCls = ({ isActive }) =>
-  `block px-4 py-2 rounded hover:bg-gray-100 ${
-    isActive ? "text-green-600 font-semibold" : "text-gray-800"
-  }`;
+/* ---------- constants ---------- */
+const COLLAPSED_WIDTH = 90;
+const EXPANDED_WIDTH = 260;
+const MOBILE_WIDTH = 320;
 
-const routeLinks = [
+/* ---------- nav link style ---------- */
+const navLinkClasses = ({ isActive }) =>
+  `block text-sm px-6 py-2.5 rounded-md transition-all duration-200
+   ${
+     isActive
+       ? "bg-gradient-to-r from-green-500 to-green-600 text-white shadow-md"
+       : "text-black/80 hover:bg-green-50 hover:text-green-600"
+   }`;
+
+/* ---------- grouped navigation data ---------- */
+const navigationGroups = [
+  {
+    title: "Reports",
+    key: "reports",
+    icon: <FaChartBar className="text-green-600" />,
+    links: [
+      { to: "/reports/summary", label: "Sales summary" },
+      { to: "/reports/items", label: "Sales by item" },
+      { to: "/reports/categories", label: "Sales by category" },
+      { to: "/reports/employees", label: "Sales by employee" },
+      { to: "/reports/payment-types", label: "Sales by payment type" },
+      { to: "/reports/receipts", label: "Receipts" },
+      { to: "/reports/modifiers", label: "Sales by modifier" },
+      { to: "/reports/discounts", label: "Discounts" },
+      { to: "/reports/taxes", label: "Taxes" },
+      { to: "/reports/shifts", label: "Shifts" },
+    ],
+  },
   {
     title: "Items",
     key: "items",
+    icon: <FaShoppingBasket className="text-pink-600" />,
     links: [
       { to: "/items/list", label: "Item List" },
       { to: "/items/categories", label: "Categories" },
-      { to: "/items/Modifires", label: "Modifiers" },
-      { to: "/items/Discount", label: "Discount" },
+      { to: "/items/modifiers", label: "Modifiers" },
+      { to: "/items/discount", label: "Discount" },
     ],
   },
   {
     title: "Inventory Management",
     key: "inventory",
+    icon: <FaBoxOpen className="text-blue-600" />,
     links: [
       { to: "/inventory/purchase-orders", label: "Purchase Orders" },
       { to: "/inventory/transfer-orders", label: "Transfer Orders" },
@@ -31,92 +72,375 @@ const routeLinks = [
       { to: "/inventory/valuation", label: "Inventory Valuation" },
     ],
   },
+  {
+    title: "Employees",
+    key: "employee",
+    icon: <FaUserTie className="text-emerald-600" />,
+    links: [
+      { to: "/employee/employee-list", label: "Employee List" },
+      { to: "/employee/accessRights", label: "Access Rights" },
+      { to: "/employee/timecards", label: "Timecards" },
+      { to: "/employee/totalHoursWorked", label: "Total hours worked" },
+    ],
+  },
+  {
+    title: "Customers",
+    key: "customers",
+    icon: <FaUserFriends className="text-indigo-600" />,
+    links: [{ to: "/customer/customer", label: "Customer" }],
+  },
+  {
+    title: "Integrations",
+    key: "integrations",
+    icon: <FaPuzzlePiece className="text-yellow-700" />,
+    links: [
+      { to: "/integrations/apps", label: "Apps" },
+      { to: "/integrations/access-tokens", label: "Access tokens" },
+    ],
+  },
+  {
+    title: "Settings",
+    key: "settings",
+    icon: <IoSettingsSharp className="text-gray-600" />,
+    links: [
+      { to: "/settings/features", label: "Features" },
+      { to: "/settings/billing", label: "Billing & subscriptions" },
+      { to: "/settings/payment-types", label: "Payment types" },
+      { to: "/settings/loyalty", label: "Loyalty" },
+      { to: "/settings/taxes", label: "Taxes" },
+      { to: "/settings/receipt", label: "Receipt" },
+      { to: "/settings/open-tickets", label: "Open tickets" },
+      { to: "/settings/kitchen-printers", label: "Kitchen printers" },
+      { to: "/settings/dining-options", label: "Dining options" },
+      { to: "/settings/stores/list", label: "Stores" },
+      { to: "/settings/stores/pos-devices", label: "POS devices" },
+    ],
+  },
+  {
+    title: "Help",
+    key: "help",
+    icon: <FaQuestionCircle className="text-sky-600" />,
+    links: [
+      { to: "/help/help-center", label: "Help center" },
+      { to: "/help/community", label: "Community" },
+      { to: "/help/live-chat", label: "Live chat" },
+    ],
+  },
 ];
+
 
 function Sidebar() {
   const { pathname } = useLocation();
-  const [open, setOpen] = useState({});
-  const [mobileOpen, setMobileOpen] = useState(false);
 
-  // auto-open correct group based on route
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState({});
+  const [flyoutGroupKey, setFlyoutGroupKey] = useState(null);
+  const [flyoutTop, setFlyoutTop] = useState(12);
+
+  const railRef = useRef(null);
+  const flyoutRef = useRef(null);
+
+  /* Sync active group on route change */
   useEffect(() => {
-    const newOpen = {};
-    routeLinks.forEach((value) => {
-      newOpen[value.key] = pathname.startsWith(`/${value.key}`);
+    const nextExpanded = {};
+    navigationGroups.forEach((group) => {
+      nextExpanded[group.key] = pathname.startsWith(`/${group.key}`);
     });
-    setOpen(newOpen);
+    setExpandedGroups(nextExpanded);
+    setIsMobileOpen(false);
+    setFlyoutGroupKey(null);
   }, [pathname]);
+
+  /* Prevent body scroll when mobile drawer is open */
+  useEffect(() => {
+    document.body.style.overflow = isMobileOpen ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [isMobileOpen]);
+
+  /* Close flyout when clicking outside or pressing ESC */
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (!flyoutGroupKey) return;
+      if (
+        railRef.current?.contains(event.target) ||
+        flyoutRef.current?.contains(event.target)
+      )
+        return;
+      setFlyoutGroupKey(null);
+    }
+
+    function handleEscape(event) {
+      if (event.key === "Escape") setFlyoutGroupKey(null);
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [flyoutGroupKey]);
+
+  /* Find the active group key */
+  const activeGroupKey = useMemo(
+    () =>
+      navigationGroups.find((group) =>
+        pathname.startsWith(`/${group.key}`)
+      )?.key ?? null,
+    [pathname]
+  );
+
+  /* Handle group click */
+  const handleGroupClick = (event, group) => {
+    if (isCollapsed) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const panelHeight = 280;
+      const top = Math.max(
+        12,
+        Math.min(window.innerHeight - panelHeight - 12, rect.top - 12)
+      );
+      setFlyoutTop(top);
+      setFlyoutGroupKey((prevKey) => (prevKey === group.key ? null : group.key));
+    } else {
+      setExpandedGroups((prev) => ({
+        ...prev,
+        [group.key]: !prev[group.key],
+      }));
+    }
+  };
+
+  /* Collapse sidebar after selecting a page */
+  const handleNavSelection = () => {
+    if (!isCollapsed) setIsCollapsed(true);
+    setIsMobileOpen(false);
+    setFlyoutGroupKey(null);
+  };
+
+  /* Header */
+  const DrawerHeader = (
+    <div className="flex items-center justify-between px-3 py-3 border-b bg-gradient-to-r from-green-50 to-green-100">
+      <button
+        onClick={() => setIsCollapsed((prev) => !prev)}
+        className="inline-flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-green-200/60 transition-all duration-200"
+        aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+      >
+        <FaBars />
+        {!isCollapsed}
+      </button>
+    </div>
+  );
 
   return (
     <>
-      {/* Mobile Toggle Button (visible only on small screens) */}
+      {/* Mobile toggle button */}
       <button
-        className="lg:hidden fixed  z-50 p-2 bg-green-600 text-white rounded-md"
-        onClick={() => setMobileOpen((prev) => !prev)}
+        className="lg:hidden fixed z-[60] top-3 left-3 p-2 bg-gradient-to-r from-green-500 to-green-600 text-white rounded-md shadow-md hover:scale-105 transition"
+        onClick={() => setIsMobileOpen((prev) => !prev)}
+        aria-label="Toggle menu"
       >
-        {mobileOpen ? "✕" : "☰"}
+        {isMobileOpen ? "✕" : <FaBars />}
       </button>
 
-      {/* Overlay (when sidebar is open on mobile) */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden"
-          onClick={() => setMobileOpen(false)}
-        ></div>
-      )}
+      {/* Mobile backdrop */}
+      <div
+        className={`fixed inset-0 z-40 bg-black/50 backdrop-blur-sm transition-opacity lg:hidden ${
+          isMobileOpen
+            ? "opacity-100 pointer-events-auto"
+            : "opacity-0 pointer-events-none"
+        }`}
+        onClick={() => setIsMobileOpen(false)}
+      />
 
-      {/* Sidebar */}
-      <aside
-        className={`fixed top-0 left-0 h-full w-64 bg-white border-r transform z-50 transition-transform duration-300
-          ${mobileOpen ? "translate-x-0" : "-translate-x-full"} 
-          lg:translate-x-0 lg:static`}
+      {/* Desktop sidebar */}
+      <motion.aside
+        ref={railRef}
+        animate={{ width: isCollapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH }}
+        transition={{ duration: 0.3, ease: "easeInOut" }}
+        className="fixed top-14 left-0 z-40 hidden h-[calc(100%-56px)] bg-white border-r shadow-lg lg:flex flex-col"
+        role="navigation"
+        aria-label="Main navigation"
       >
-        <nav className="p-3 space-y-2">
-          {routeLinks.map((value) => (
-            <div key={value.key}>
-              {/* Parent Button */}
+        {DrawerHeader}
+
+        <nav className="flex-1 overflow-y-auto p-2">
+          {navigationGroups.map((group) => (
+            <div key={group.key} className="mb-1">
               <button
-                className={`w-full flex items-center justify-between px-3 py-2 text-left rounded hover:bg-gray-100 ${
-                  pathname.startsWith(`/${value.key}`) ? "bg-gray-50" : ""
+                className={`relative group w-full flex items-center justify-between h-14 px-5 pr-4 text-left rounded-md transition-all duration-200
+                ${
+                  activeGroupKey === group.key
+                    ? "bg-green-50 text-green-700"
+                    : "hover:bg-green-50 hover:shadow-sm"
+                }`}
+                onClick={(e) => handleGroupClick(e, group)}
+                title={isCollapsed ? group.title : undefined}
+              >
+                {isCollapsed && activeGroupKey === group.key && (
+                  <span className="absolute left-0 top-0 h-full w-1.5 bg-green-600 rounded-r" />
+                )}
+
+                <div className="flex items-center gap-3 text-black/87 group-hover:scale-105 transition-transform">
+                  <span className="text-lg shrink-0">{group.icon}</span>
+                  {!isCollapsed && (
+                    <span className="text-sm font-medium">{group.title}</span>
+                  )}
+                </div>
+
+                {!isCollapsed && (
+                  <motion.svg
+                    animate={{
+                      rotate: expandedGroups[group.key] ? 180 : 0,
+                    }}
+                    transition={{ duration: 0.2 }}
+                    className="w-4 h-4"
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                  >
+                    <path d="M5.5 7l4.5 4 4.5-4" />
+                  </motion.svg>
+                )}
+              </button>
+
+              {/* Children */}
+              <AnimatePresence>
+                {!isCollapsed && expandedGroups[group.key] && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.25 }}
+                    className="mt-1 ml-9 space-y-[2px] overflow-hidden"
+                  >
+                    {group.links.map((link) => (
+                      <NavLink
+                        key={link.to}
+                        to={link.to}
+                        className={navLinkClasses}
+                        onClick={handleNavSelection}
+                      >
+                        {link.label}
+                      </NavLink>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          ))}
+        </nav>
+      </motion.aside>
+
+      {/* Flyout (collapsed mode) */}
+      <AnimatePresence>
+        {isCollapsed && flyoutGroupKey && (
+          <motion.div
+            ref={flyoutRef}
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -10 }}
+            transition={{ duration: 0.2 }}
+            className="fixed top-14 left-[90px] z-[55] w-80 rounded-lg border bg-white shadow-2xl"
+            style={{ top: flyoutTop }}
+          >
+            <ul className="py-2 max-h-[70vh] overflow-y-auto">
+              {(navigationGroups.find((g) => g.key === flyoutGroupKey)?.links ??
+                []
+              ).map((link) => (
+                <li key={link.to}>
+                  <NavLink
+                    to={link.to}
+                    className={navLinkClasses}
+                    onClick={handleNavSelection}
+                  >
+                    {link.label}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Mobile drawer */}
+      <motion.aside
+        initial={false}
+        animate={{ x: isMobileOpen ? 0 : -MOBILE_WIDTH }}
+        transition={{ duration: 0.3, ease: "easeInOut" }}
+        className="fixed top-0 left-0 z-50 h-full max-w-[90vw] border-r bg-white shadow-xl lg:hidden"
+        style={{ width: MOBILE_WIDTH }}
+        role="dialog"
+        aria-modal="true"
+      >
+        {DrawerHeader}
+        <nav className="p-2 h-[calc(100%-48px)] overflow-y-auto">
+          {navigationGroups.map((group) => (
+            <div key={group.key} className="mb-1">
+              <button
+                className={`w-full flex items-center justify-between h-14 px-4 text-left rounded-md transition-all duration-200
+                ${
+                  activeGroupKey === group.key
+                    ? "bg-green-50 text-green-700"
+                    : "hover:bg-green-50"
                 }`}
                 onClick={() =>
-                  setOpen((prev) => ({ ...prev, [value.key]: !prev[value.key] }))
+                  setExpandedGroups((prev) => ({
+                    ...prev,
+                    [group.key]: !prev[group.key],
+                  }))
                 }
-                aria-expanded={open[value.key]}
               >
-                <span className="text-gray-900">{value.title}</span>
-                <svg
-                  className={`w-4 h-4 transition-transform ${
-                    open[value.key] ? "rotate-180" : ""
-                  }`}
+                <div className="flex items-center gap-3 text-black/87">
+                  <span className="text-lg">{group.icon}</span>
+                  <span className="text-sm font-medium">{group.title}</span>
+                </div>
+                <motion.svg
+                  animate={{
+                    rotate: expandedGroups[group.key] ? 180 : 0,
+                  }}
+                  transition={{ duration: 0.2 }}
+                  className="w-4 h-4"
                   viewBox="0 0 20 20"
                   fill="currentColor"
                 >
                   <path d="M5.5 7l4.5 4 4.5-4" />
-                </svg>
+                </motion.svg>
               </button>
 
-              {/* Sub Links */}
-              {open[value.key] && (
-                <div className="ml-8 mt-1 space-y-1">
-                  {value.links.map((link) => (
-                    <NavLink
-                      key={link.to}
-                      to={link.to}
-                      className={linkCls}
-                      onClick={() => setMobileOpen(false)} // close on mobile when link clicked
-                    >
-                      {link.label}
-                    </NavLink>
-                  ))}
-                </div>
-              )}
+              <AnimatePresence>
+                {expandedGroups[group.key] && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.25 }}
+                    className="mt-1 ml-9 space-y-[2px]"
+                  >
+                    {group.links.map((link) => (
+                      <NavLink
+                        key={link.to}
+                        to={link.to}
+                        className={navLinkClasses}
+                        onClick={handleNavSelection}
+                      >
+                        {link.label}
+                      </NavLink>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           ))}
         </nav>
-      </aside>
+      </motion.aside>
+
+      {/* Spacer */}
+      <div
+        className="hidden lg:block"
+        style={{ width: isCollapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH }}
+      />
     </>
   );
 }
-
-export default Sidebar;
+export default  Sidebar
