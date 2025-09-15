@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+// src/pages/items/categories/Categories.jsx
+import { useMemo, useState } from "react";
 import { MdDelete } from "react-icons/md";
+import { useCategoriesCtx } from "./CategoryContext";
 
 const colors = [
   { key: "gray", bg: "#e5e7eb", check: "#fff" },
@@ -12,29 +14,17 @@ const colors = [
   { key: "purple", bg: "#7c3aed", check: "#fff" },
 ];
 
-const storageKey = "categories";
-
 export default function Categories() {
-  const [categories, setCategories] = useState([]);
+  const { categories, addCategory, updateCategory, deleteCategory } = useCategoriesCtx();
+
   const [modal, setModal] = useState({
     open: false,
-    mode: "add",
+    mode: "add", // add | edit
     id: null,
     name: "",
     color: colors[0],
     error: "",
   });
-
-  // Load categories from localStorage
-  useEffect(() => {
-    const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
-    setCategories(saved);
-  }, []);
-
-  // Save to localStorage
-  useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify(categories));
-  }, [categories]);
 
   const rows = useMemo(() => categories, [categories]);
 
@@ -59,16 +49,9 @@ export default function Categories() {
       return;
     }
     if (modal.mode === "add") {
-      setCategories((prev) => [
-        ...prev,
-        { id: Date.now(), name: modal.name.trim(), color: modal.color.bg, items: 0 },
-      ]);
+      addCategory(modal.name.trim(), { color: modal.color.bg, items: 0 });
     } else {
-      setCategories((prev) =>
-        prev.map((c) =>
-          c.id === modal.id ? { ...c, name: modal.name.trim(), color: modal.color.bg } : c
-        )
-      );
+      updateCategory(modal.id, { name: modal.name.trim(), color: modal.color.bg });
     }
     close();
   };
@@ -76,7 +59,7 @@ export default function Categories() {
   const remove = () => {
     if (modal.mode !== "edit") return;
     if (!window.confirm("Delete this category?")) return;
-    setCategories((prev) => prev.filter((c) => c.id !== modal.id));
+    deleteCategory(modal.id);
     close();
   };
 
@@ -148,7 +131,7 @@ export default function Categories() {
                         />
                         <div>
                           <div className="text-gray-800">{c.name}</div>
-                          <div className="text-sm text-gray-500">{c.items} items</div>
+                          <div className="text-sm text-gray-500">{c.items ?? 0} items</div>
                         </div>
                       </div>
                     </td>
@@ -162,14 +145,8 @@ export default function Categories() {
       )}
 
       {modal.open && (
-        <div
-          className="fixed inset-0 bg-black/40 flex items-center justify-center z-50"
-          onClick={close}
-        >
-          <div
-            className="bg-white rounded-lg shadow-2xl w-full max-w-3xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={close}>
+          <div className="bg-white rounded-lg shadow-2xl w-full max-w-3xl" onClick={(e) => e.stopPropagation()}>
             <div className="p-6">
               <input
                 autoFocus
@@ -179,9 +156,7 @@ export default function Categories() {
                 onChange={(e) => setModal((m) => ({ ...m, name: e.target.value, error: "" }))}
                 onKeyDown={(e) => e.key === "Enter" && save()}
                 className={`w-full border-0 border-b-2 text-2xl py-2 focus:outline-none ${
-                  modal.error
-                    ? "border-red-500"
-                    : "border-gray-300 focus:border-green-500"
+                  modal.error ? "border-red-500" : "border-gray-300 focus:border-green-500"
                 }`}
               />
               {modal.error && <p className="text-red-600 mt-2">{modal.error}</p>}

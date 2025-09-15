@@ -10,6 +10,15 @@ import {
   FaShoppingBasket,
   FaUserTie,
   FaBars,
+  // sub-icons
+  FaList,
+  FaTags,
+  FaPercent,
+  FaClipboardList,
+  FaMoneyBill,
+  FaReceipt,
+  FaLayerGroup,
+  FaClock,
 } from "react-icons/fa";
 import { IoSettingsSharp } from "react-icons/io5";
 
@@ -27,23 +36,23 @@ const navLinkClasses = ({ isActive }) =>
        : "text-black/80 hover:bg-green-50 hover:text-green-600"
    }`;
 
-/* ---------- grouped navigation data ---------- */
+/* ---------- grouped navigation data (now with sub-icons) ---------- */
 const navigationGroups = [
   {
     title: "Reports",
     key: "reports",
     icon: <FaChartBar className="text-green-600" />,
     links: [
-      { to: "/reports/summary", label: "Sales summary" },
-      { to: "/reports/items", label: "Sales by item" },
-      { to: "/reports/categories", label: "Sales by category" },
-      { to: "/reports/employees", label: "Sales by employee" },
-      { to: "/reports/payment-types", label: "Sales by payment type" },
-      { to: "/reports/receipts", label: "Receipts" },
-      { to: "/reports/modifiers", label: "Sales by modifier" },
-      { to: "/reports/discounts", label: "Discounts" },
-      { to: "/reports/taxes", label: "Taxes" },
-      { to: "/reports/shifts", label: "Shifts" },
+      { to: "/reports/summary", label: "Sales summary", icon: <FaMoneyBill className="mr-2 text-gray-400" /> },
+      { to: "/reports/items", label: "Sales by item", icon: <FaList className="mr-2 text-gray-400" /> },
+      { to: "/reports/categories", label: "Sales by category", icon: <FaLayerGroup className="mr-2 text-gray-400" /> },
+      { to: "/reports/employees", label: "Sales by employee", icon: <FaUserTie className="mr-2 text-gray-400" /> },
+      { to: "/reports/payment-types", label: "Sales by payment type", icon: <FaMoneyBill className="mr-2 text-gray-400" /> },
+      { to: "/reports/receipts", label: "Receipts", icon: <FaReceipt className="mr-2 text-gray-400" /> },
+      { to: "/reports/modifiers", label: "Sales by modifier", icon: <FaPuzzlePiece className="mr-2 text-gray-400" /> },
+      { to: "/reports/discounts", label: "Discounts", icon: <FaPercent className="mr-2 text-gray-400" /> },
+      { to: "/reports/taxes", label: "Taxes", icon: <FaTags className="mr-2 text-gray-400" /> },
+      { to: "/reports/shifts", label: "Shifts", icon: <FaClock className="mr-2 text-gray-400" /> },
     ],
   },
   {
@@ -51,10 +60,10 @@ const navigationGroups = [
     key: "items",
     icon: <FaShoppingBasket className="text-pink-600" />,
     links: [
-      { to: "/items/list", label: "Item List" },
-      { to: "/items/categories", label: "Categories" },
-      { to: "/items/modifiers", label: "Modifiers" },
-      { to: "/items/discount", label: "Discount" },
+      { to: "/items/list", label: "Item List", icon: <FaClipboardList className="mr-2 text-gray-400" /> },
+      { to: "/items/categories", label: "Categories", icon: <FaTags className="mr-2 text-gray-400" /> },
+      { to: "/items/modifiers", label: "Modifiers", icon: <FaPuzzlePiece className="mr-2 text-gray-400" /> }, // fixed path
+      { to: "/items/discount", label: "Discount", icon: <FaPercent className="mr-2 text-gray-400" /> },
     ],
   },
   {
@@ -62,14 +71,14 @@ const navigationGroups = [
     key: "inventory",
     icon: <FaBoxOpen className="text-blue-600" />,
     links: [
-      { to: "/inventory/purchase-orders", label: "Purchase Orders" },
-      { to: "/inventory/transfer-orders", label: "Transfer Orders" },
-      { to: "/inventory/stock-adjustments", label: "Stock Adjustments" },
-      { to: "/inventory/counts", label: "Inventory Counts" },
-      { to: "/inventory/productions", label: "Productions" },
-      { to: "/inventory/suppliers", label: "Suppliers" },
-      { to: "/inventory/history", label: "Inventory History" },
-      { to: "/inventory/valuation", label: "Inventory Valuation" },
+      { to: "/inventory/purchase-orders", label: "Purchase Orders", icon: <FaClipboardList className="mr-2 text-gray-400" /> },
+      { to: "/inventory/transfer-orders", label: "Transfer Orders", icon: <FaClipboardList className="mr-2 text-gray-400" /> },
+      { to: "/inventory/stock-adjustments", label: "Stock Adjustments", icon: <FaClipboardList className="mr-2 text-gray-400" /> },
+      { to: "/inventory/counts", label: "Inventory Counts", icon: <FaClipboardList className="mr-2 text-gray-400" /> },
+      { to: "/inventory/productions", label: "Productions", icon: <FaClipboardList className="mr-2 text-gray-400" /> },
+      { to: "/inventory/suppliers", label: "Suppliers", icon: <FaUserFriends className="mr-2 text-gray-400" /> },
+      { to: "/inventory/history", label: "Inventory History", icon: <FaClipboardList className="mr-2 text-gray-400" /> },
+      { to: "/inventory/valuation", label: "Inventory Valuation", icon: <FaClipboardList className="mr-2 text-gray-400" /> },
     ],
   },
   {
@@ -77,25 +86,27 @@ const navigationGroups = [
     key: "employee",
     icon: <FaUserTie className="text-emerald-600" />,
     links: [
-      { to: "/employee/employee-list", label: "Employee List" },
-      { to: "/employee/accessRights", label: "Access Rights" },
-      { to: "/employee/timecards", label: "Timecards" },
-      { to: "/employee/totalHoursWorked", label: "Total hours worked" },
+      { to: "/employee/employee-list", label: "Employee List", icon: <FaUserTie className="mr-2 text-gray-400" /> },
+      { to: "/employee/accessRights", label: "Access Rights", icon: <FaUserTie className="mr-2 text-gray-400" /> },
+      { to: "/employee/timecards", label: "Timecards", icon: <FaClock className="mr-2 text-gray-400" /> },
+      { to: "/employee/totalHoursWorked", label: "Total hours worked", icon: <FaClock className="mr-2 text-gray-400" /> },
     ],
   },
   {
     title: "Customers",
     key: "customers",
     icon: <FaUserFriends className="text-indigo-600" />,
-    links: [{ to: "/customer/customer", label: "Customer" }],
+    links: [
+      { to: "/customer/customer", label: "Customer", icon: <FaUserFriends className="mr-2 text-gray-400" /> },
+    ],
   },
   {
     title: "Integrations",
     key: "integrations",
     icon: <FaPuzzlePiece className="text-yellow-700" />,
     links: [
-      { to: "/integrations/apps", label: "Apps" },
-      { to: "/integrations/access-tokens", label: "Access tokens" },
+      { to: "/integrations/apps", label: "Apps", icon: <FaPuzzlePiece className="mr-2 text-gray-400" /> },
+      { to: "/integrations/access-tokens", label: "Access tokens", icon: <FaPuzzlePiece className="mr-2 text-gray-400" /> },
     ],
   },
   {
@@ -103,17 +114,17 @@ const navigationGroups = [
     key: "settings",
     icon: <IoSettingsSharp className="text-gray-600" />,
     links: [
-      { to: "/settings/features", label: "Features" },
-      { to: "/settings/billing", label: "Billing & subscriptions" },
-      { to: "/settings/payment-types", label: "Payment types" },
-      { to: "/settings/loyalty", label: "Loyalty" },
-      { to: "/settings/taxes", label: "Taxes" },
-      { to: "/settings/receipt", label: "Receipt" },
-      { to: "/settings/open-tickets", label: "Open tickets" },
-      { to: "/settings/kitchen-printers", label: "Kitchen printers" },
-      { to: "/settings/dining-options", label: "Dining options" },
-      { to: "/settings/stores/list", label: "Stores" },
-      { to: "/settings/stores/pos-devices", label: "POS devices" },
+      { to: "/settings/features", label: "Features", icon: <IoSettingsSharp className="mr-2 text-gray-400" /> },
+      { to: "/settings/billing", label: "Billing & subscriptions", icon: <FaMoneyBill className="mr-2 text-gray-400" /> },
+      { to: "/settings/payment-types", label: "Payment types", icon: <FaMoneyBill className="mr-2 text-gray-400" /> },
+      { to: "/settings/loyalty", label: "Loyalty", icon: <FaPercent className="mr-2 text-gray-400" /> },
+      { to: "/settings/taxes", label: "Taxes", icon: <FaTags className="mr-2 text-gray-400" /> },
+      { to: "/settings/receipt", label: "Receipt", icon: <FaReceipt className="mr-2 text-gray-400" /> },
+      { to: "/settings/open-tickets", label: "Open tickets", icon: <FaClipboardList className="mr-2 text-gray-400" /> },
+      { to: "/settings/kitchen-printers", label: "Kitchen printers", icon: <FaClipboardList className="mr-2 text-gray-400" /> },
+      { to: "/settings/dining-options", label: "Dining options", icon: <FaClipboardList className="mr-2 text-gray-400" /> },
+      { to: "/settings/stores/list", label: "Stores", icon: <FaBoxOpen className="mr-2 text-gray-400" /> },
+      { to: "/settings/stores/pos-devices", label: "POS devices", icon: <FaBoxOpen className="mr-2 text-gray-400" /> },
     ],
   },
   {
@@ -121,13 +132,12 @@ const navigationGroups = [
     key: "help",
     icon: <FaQuestionCircle className="text-sky-600" />,
     links: [
-      { to: "/help/help-center", label: "Help center" },
-      { to: "/help/community", label: "Community" },
-      { to: "/help/live-chat", label: "Live chat" },
+      { to: "/help/help-center", label: "Help center", icon: <FaQuestionCircle className="mr-2 text-gray-400" /> },
+      { to: "/help/community", label: "Community", icon: <FaQuestionCircle className="mr-2 text-gray-400" /> },
+      { to: "/help/live-chat", label: "Live chat", icon: <FaQuestionCircle className="mr-2 text-gray-400" /> },
     ],
   },
 ];
-
 
 function Sidebar() {
   const { pathname } = useLocation();
@@ -321,7 +331,10 @@ function Sidebar() {
                         className={navLinkClasses}
                         onClick={handleNavSelection}
                       >
-                        {link.label}
+                        <span className="inline-flex items-center">
+                          {link.icon}
+                          {link.label}
+                        </span>
                       </NavLink>
                     ))}
                   </motion.div>
@@ -354,7 +367,10 @@ function Sidebar() {
                     className={navLinkClasses}
                     onClick={handleNavSelection}
                   >
-                    {link.label}
+                    <span className="inline-flex items-center">
+                      {link.icon}
+                      {link.label}
+                    </span>
                   </NavLink>
                 </li>
               ))}
@@ -424,7 +440,10 @@ function Sidebar() {
                         className={navLinkClasses}
                         onClick={handleNavSelection}
                       >
-                        {link.label}
+                        <span className="inline-flex items-center">
+                          {link.icon}
+                          {link.label}
+                        </span>
                       </NavLink>
                     ))}
                   </motion.div>
@@ -443,4 +462,4 @@ function Sidebar() {
     </>
   );
 }
-export default  Sidebar
+export default Sidebar;
