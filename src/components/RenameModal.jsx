@@ -7,10 +7,16 @@ export default function RenameModal({ open, currentName, onConfirm, onClose }) {
   useEffect(() => {
     if (!open) return;
     setName(currentName || "");
-    const id = setTimeout(() => { inputRef.current?.focus(); inputRef.current?.select(); }, 0);
+    const id = setTimeout(() => {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }, 0);
     const esc = (e) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", esc);
-    return () => { clearTimeout(id); document.removeEventListener("keydown", esc); };
+    return () => {
+      clearTimeout(id);
+      document.removeEventListener("keydown", esc);
+    };
   }, [open, currentName, onClose]);
 
   if (!open) return null;
@@ -31,8 +37,12 @@ export default function RenameModal({ open, currentName, onConfirm, onClose }) {
             className="w-full border-2 border-blue-600 rounded-xl px-3 py-2 outline-none mb-6"
           />
           <div className="flex justify-end gap-6">
-            <button className="text-blue-600" onClick={onClose}>Cancel</button>
-            <button className="text-blue-600 font-medium" onClick={submit}>Save</button>
+            <button className="text-blue-600" onClick={onClose}>
+              Cancel
+            </button>
+            <button className="text-blue-600 font-medium" onClick={submit}>
+              Save
+            </button>
           </div>
         </div>
       </div>

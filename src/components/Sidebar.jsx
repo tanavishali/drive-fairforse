@@ -4,15 +4,27 @@ import { motion, AnimatePresence } from "framer-motion";
 import NewMenu from "./NewMenu";
 import NewFolderModal from "./NewFolderModal";
 import { useFolders } from "../context/FoldersContext";
+import { FaHome } from "react-icons/fa";
+import { FaGoogleDrive } from "react-icons/fa";
+import { IoIosTime } from "react-icons/io";
+import { IoStar } from "react-icons/io5";
+import { RiDeleteBin4Fill } from "react-icons/ri";
+import { GrStorage } from "react-icons/gr";
+import { FiLogOut } from "react-icons/fi";
 
 const links = [
-  { to: "/", label: "Home", end: true, icon: "🏠" },
-  { to: "/my-drive", label: "My Drive", icon: "🗂️" },
-  { to: "/recent", label: "Recent", icon: "⏱️" },
-  { to: "/starred", label: "Starred", icon: "⭐" },
-  { to: "/spam", label: "Spam", icon: "🚫" },
-  { to: "/bin", label: "Bin", icon: "🗑️" },
-  { to: "/storage", label: "Storage", icon: "☁️" },
+  { to: "/", label: "Home", end: true, icon:<FaHome />
+ },
+  { to: "/my-drive", label: "My Drive", icon:<FaGoogleDrive />
+ },
+  { to: "/recent", label: "Recent", icon: <IoIosTime />
+ },
+  { to: "/starred", label: "Starred", icon: <IoStar />
+ },
+  { to: "/bin", label: "Bin", icon:<RiDeleteBin4Fill />
+ },
+  { to: "/storage", label: "Storage", icon: <GrStorage />
+},
 ];
 
 // Small helper for pretty sizes
@@ -242,7 +254,14 @@ function SidebarBody({
           {human(usedBytes)} of {human(quotaBytes)} used
         </div>
       </div>
-
+<div className="px-4 pb-6">
+        <button
+          className="w-full flex items-center gap-3 rounded-xl px-3 py-2 bg-red-500 text-white hover:bg-red-600 transition"
+        >
+          <FiLogOut className="w-5 h-5" />
+          <span>Logout</span>
+        </button>
+      </div>
       {/* new folder modal */}
       <div className="z-50">
         <NewFolderModal open={showNewFolder} onClose={() => setShowNewFolder(false)} onCreate={createFolder} />

@@ -13,32 +13,35 @@ export default function RowMenu({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      {/* overlay */}
       <div onClick={onClose} className="absolute inset-0 bg-black/30 dark:bg-black/50" />
-
-      {/* centered smaller menu */}
       <div className="relative z-50 w-72 max-w-xs rounded-lg border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 shadow-xl">
         <div className="divide-y divide-black/10 dark:divide-white/10">
           <MenuItem
             label="Download"
             disabled={!canDownload}
-            onClick={() => { onDownload?.(item); onClose(); }}
+            onClick={() => {
+              onDownload?.(item);
+              onClose();
+            }}
           />
-          <MenuItem
-            label="Rename"
-            onClick={() => { onRename?.(); onClose(); }}
-          />
+          <MenuItem label="Rename" onClick={() => { onRename?.(); onClose(); }} />
           <MenuItem
             label="Share"
             disabled={!canShare}
-            onClick={() => { onShare?.(item); onClose(); }}
+            onClick={() => {
+              onShare?.(item);
+              onClose();
+            }}
           />
           <MenuItem label="Organise" disabled />
           <MenuItem label="File information" disabled />
           <MenuItem
             label="Move to bin"
             danger
-            onClick={() => { onMoveToBin?.(); onClose(); }}
+            onClick={() => {
+              onMoveToBin?.();
+              onClose();
+            }}
           />
         </div>
       </div>

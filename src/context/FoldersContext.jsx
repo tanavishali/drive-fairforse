@@ -1,46 +1,65 @@
 import { createContext, useContext, useMemo, useState, useEffect } from "react";
-import JSZip from "jszip"; // for zipping folders
+import axios from "axios";
+import JSZip from "jszip";
+import { useAuth } from "./AuthContext";
 
 const Ctx = createContext(null);
 
+/* ----------------------------- Normalizers ----------------------------- */
+
+const normalizeFolder = (raw) => {
+  if (!raw) return null;
+  const id = raw.id || raw._id || String(raw.id || raw._id || "");
+  return {
+    id,
+    name: raw.name ?? "Untitled folder",
+    parentId: raw.parentId ?? null,
+    createdAt: raw.createdAt ? Date.parse(raw.createdAt) : Date.now(),
+    updatedAt: raw.updatedAt ? Date.parse(raw.updatedAt) : Date.now(),
+    
+    isDeleted: !!raw.isDeleted,
+    share: raw.share || { access: "restricted", role: "viewer" },
+    source: "created",
+  };
+};
+
+const normalizeFile = (raw, apiBase) => {
+  if (!raw) return null;
+  const id = raw.id || raw._id || String(raw.id || raw._id || "");
+  // Prefer server-provided URL; fall back to path if you serve files statically
+  const cannedUrl =
+    raw.url ||
+    (raw.path ? `${apiBase.replace(/\/+$/, "")}/${String(raw.path).replace(/^\/+/, "")}` : undefined);
+  return {
+    id,
+    parentId: raw.parentId ?? null,
+    name: raw.filename || raw.name || "file",
+    size: raw.filesize ?? raw.size ?? 0,
+    mime: raw.mime || "application/octet-stream",
+    url: cannedUrl,
+    createdAt: raw.createdAt ? Date.parse(raw.createdAt) : Date.now(),
+    updatedAt: raw.updatedAt ? Date.parse(raw.updatedAt) : Date.now(),
+    lastModified: raw.lastModified ? Date.parse(raw.lastModified) : Date.now(),
+    isDeleted: !!raw.isDeleted,
+    share: raw.share || { access: "restricted", role: "viewer" },
+    source: raw.source || "uploaded",
+  };
+};
+
+/* ----------------------------- Provider ----------------------------- */
+
 export function FoldersProvider({ children }) {
-  // ---------- State (with graceful migration to parentId=null) ----------
-  const [folders, setFolders] = useState(() => {
-    try {
-      const v = JSON.parse(localStorage.getItem("folders:v1")) || [];
-      return v.map((f) => ("parentId" in f ? f : { ...f, parentId: null }));
-    } catch {
-      return [];
-    }
-  });
+  const { token } = useAuth();
 
-  const [folderBin, setFolderBin] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem("folders:bin:v1")) || [];
-    } catch {
-      return [];
-    }
-  });
+  const API_BASE =
+    import.meta?.env?.VITE_API_BASE_URL?.replace(/\/+$/, "") ||
+    "http://192.168.10.13:8081";
 
-  const [files, setFiles] = useState(() => {
-    try {
-      const v = JSON.parse(localStorage.getItem("files:v1")) || [];
-      return v.map((f) => ("parentId" in f ? f : { ...f, parentId: null }));
-    } catch {
-      return [];
-    }
-  });
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
 
-  const [filesBin, setFilesBin] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem("files:bin:v1")) || [];
-    } catch {
-      return [];
-    }
-  });
+  /* --------------------------- Storage quota --------------------------- */
 
-  // ---------- Storage quota (persisted) ----------
-  const DEFAULT_QUOTA = 3 * 1024 * 1024; // 3 MB default (you can change)
+  const DEFAULT_QUOTA = 3 * 1024 * 1024; // 3 MB default
   const [quotaBytes, setQuotaBytes] = useState(() => {
     try {
       const saved = Number(localStorage.getItem("quota:v1"));
@@ -49,246 +68,423 @@ export function FoldersProvider({ children }) {
       return DEFAULT_QUOTA;
     }
   });
-  
   useEffect(() => {
-    localStorage.setItem("quota:v1", String(quotaBytes));
+    try {
+      localStorage.setItem("quota:v1", String(quotaBytes));
+    } catch {}
   }, [quotaBytes]);
 
-  // current usage (Drive only, not including bin)
-  const usedBytes = useMemo(
-    () => files.reduce((sum, f) => sum + (f?.size || 0), 0),
-    [files]
-  );
+  /* ----------------------- Server-backed state ------------------------ */
 
+  const [folders, setFolders] = useState([]); // include deleted; we filter later
+  const [files, setFiles] = useState([]);     // include deleted; we filter later
   const [toast, setToast] = useState(null);
+  const [activeFolderId, setActiveFolderId] = useState(null);
 
-  // ---------- Persist other state ----------
-  useEffect(() => { localStorage.setItem("folders:v1", JSON.stringify(folders)); }, [folders]);
-  useEffect(() => { localStorage.setItem("folders:bin:v1", JSON.stringify(folderBin)); }, [folderBin]);
-  useEffect(() => { localStorage.setItem("files:v1", JSON.stringify(files)); }, [files]);
-  useEffect(() => { localStorage.setItem("files:bin:v1", JSON.stringify(filesBin)); }, [filesBin]);
-
-  // ---------- Folder ops ----------
-  const addFolder = (name, parentId = null) => {
-    const id = crypto?.randomUUID?.() ?? String(Date.now());
-    const folder = {
-      id,
-      parentId,
-      name: name?.trim() || "Untitled folder",
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      share: { access: "restricted", role: "viewer" },
-    };
-    setFolders((f) => [folder, ...f]);
-    return folder;
+  const fetchFolders = async () => {
+    if (!token) {
+      setFolders([]);
+      return;
+    }
+    try {
+      const res = await axios.get(`${API_BASE}/api/folders/getAllFolders`, {
+        headers: authHeaders,
+      });
+      const payload = Array.isArray(res.data?.data) ? res.data.data : res.data;
+      const list = (payload || []).map((f) => normalizeFolder(f)).filter(Boolean);
+      setFolders(list);
+    } catch (err) {
+      console.error("fetchFolders failed", err?.response?.data || err.message);
+    }
   };
 
-  const renameFolder = (id, name) =>
+  const fetchFiles = async () => {
+    if (!token) {
+      setFiles([]);
+      return;
+    }
+    try {
+      // You said: basepath api/file -> /getallfiles
+      const res = await axios.get(`${API_BASE}/api/file/getallfiles`, {
+        headers: authHeaders,
+      });
+      const payload = Array.isArray(res.data?.data) ? res.data.data : res.data;
+      const list = (payload || [])
+        .map((f) => normalizeFile(f, API_BASE))
+        .filter(Boolean);
+      setFiles(list);
+    } catch (err) {
+      console.error("fetchFiles failed", err?.response?.data || err.message);
+    }
+  };
+
+  const refreshAll = async () => {
+    await Promise.allSettled([fetchFolders(), fetchFiles()]);
+  };
+
+  useEffect(() => {
+    refreshAll();
+  }, [token]);
+
+  useEffect(() => {
+    const handler = () => refreshAll();
+    window.addEventListener("folders:refresh", handler);
+    return () => window.removeEventListener("folders:refresh", handler);
+  }, [token]);
+
+  /* --------------------------- Derived views -------------------------- */
+
+  const visibleFolders = useMemo(
+    () => folders.filter((f) => !f.isDeleted),
+    [folders]
+  );
+  const folderBin = useMemo(
+    () => folders.filter((f) => !!f.isDeleted),
+    [folders]
+  );
+
+  const visibleFiles = useMemo(() => files.filter((f) => !f.isDeleted), [files]);
+  const filesBin = useMemo(() => files.filter((f) => !!f.isDeleted), [files]);
+  
+  // current usage (Drive only, not including bin)
+  const usedBytes = useMemo(
+    () => visibleFiles.reduce((sum, f) => sum + (f.size || 0), 0),
+    [visibleFiles]
+  );
+
+  /* ------------------------------ Folders ----------------------------- */
+
+  const addFolder = async (name, parentId = null) => {
+    try {
+      const res = await axios.post(
+        `${API_BASE}/api/folders/create-folder`,
+        { name: name?.trim() || "Untitled folder", parentId },
+        { headers: { "Content-Type": "application/json", ...authHeaders } }
+      );
+      const created = normalizeFolder(res.data?.data || res.data);
+      if (created) setFolders((prev) => [created, ...prev]);
+      return created;
+    } catch (err) {
+      console.error("addFolder failed", err?.response?.data || err.message);
+      showToast("Failed to create folder.", "error");
+      return null;
+    }
+  };
+
+  const renameFolder = async (id, name) => {
+    const nextName = name?.trim();
+    if (!nextName) return;
+    try {
+      await axios.put(
+        `${API_BASE}/api/folders/updateFolder/${id}`,
+        { name: nextName },
+        { headers: { "Content-Type": "application/json", ...authHeaders } }
+      );
+      setFolders((list) =>
+        list.map((f) =>
+          f.id === id ? { ...f, name: nextName, updatedAt: Date.now() } : f
+        )
+      );
+    } catch (err) {
+      console.error("renameFolder failed", err?.response?.data || err.message);
+      showToast("Rename failed.", "error");
+    }
+  };
+
+  // Soft delete to BIN
+  // const moveFolderToBin = async (id) => {
+  //   try {
+  //     await axios.put(`${API_BASE}/api/folders/bin/${id}`, null, {
+  //       headers: authHeaders,
+  //     });
+  //     await fetchFolders();
+  //   } catch (err) {
+  //     console.error("moveFolderToBin failed", err?.response?.data || err.message);
+  //     showToast("Move to bin failed.", "error");
+  //   }
+  // };
+
+const moveFolderToBin = async (id) => {
+  try {
+    await axios.put(`${API_BASE}/api/folders/bin/${id}`, null, {
+      headers: authHeaders,
+    });
+
     setFolders((list) =>
       list.map((f) =>
-        f.id === id ? { ...f, name: name.trim() || f.name, updatedAt: Date.now() } : f
+        f.id === id ? { ...f, isDeleted: true, updatedAt: Date.now() } : f
       )
     );
 
-  const moveFolderToBin = (id) => {
-    setFolders((list) => {
-      const f = list.find((x) => x.id === id);
-      if (!f) return list;
-      setFolderBin((b) => [{ ...f, deletedAt: Date.now() }, ...b.filter((x) => x.id !== id)]);
-      return list.filter((x) => x.id !== id);
+    // also mark files inside this folder
+    setFiles((list) =>
+      list.map((f) =>
+        f.parentId === id ? { ...f, isDeleted: true, updatedAt: Date.now() } : f
+      )
+    );
+  } catch (err) {
+    console.error("moveFolderToBin failed", err?.response?.data || err.message);
+    showToast("Move to bin failed.", "error");
+  }
+};
+
+  // const restoreFolder = async (id) => {
+  //   try {
+  //     await axios.put(`${API_BASE}/api/folders/restore/${id}`, null, {
+  //       headers: authHeaders,
+  //     });
+  //     await fetchFolders();
+  //   } catch (err) {
+  //     console.error("restoreFolder failed", err?.response?.data || err.message);
+  //     showToast("Restore failed.", "error");
+  //   }
+  // };
+const restoreFolder = async (id) => {
+  try {
+    await axios.put(`${API_BASE}/api/folders/restore/${id}`, null, {
+      headers: authHeaders,
     });
+
+    setFolders((list) =>
+      list.map((f) =>
+        f.id === id ? { ...f, isDeleted: false, updatedAt: Date.now() } : f
+      )
+    );
+
+    setFiles((list) =>
+      list.map((f) =>
+        f.parentId === id ? { ...f, isDeleted: false, updatedAt: Date.now() } : f
+      )
+    );
+  } catch (err) {
+    console.error("restoreFolder failed", err?.response?.data || err.message);
+    showToast("Restore failed.", "error");
+  }
+};
+const deleteFolderForever = async (id) => {
+  try {
+    await axios.delete(`${API_BASE}/api/folders/permanent/${id}`, {
+      headers: authHeaders,
+    });
+
+    // remove from state
+    setFolders((list) => list.filter((f) => f.id !== id));
+    setFiles((list) => list.filter((f) => f.parentId !== id));
+
+    showToast("Folder permanently deleted.", "success");
+  } catch (err) {
+    console.error("deleteFolderForever failed", err?.response?.data || err.message);
+    showToast("Permanent delete failed.", "error");
+  }
+};
+
+
+  /* -------------------------------- Files ----------------------------- */
+
+  // Upload 1 file
+  const uploadOne = async (file, parentId = null) => {
+    const fd = new FormData();
+    // Your route uses multer "upload" — usually expects "file" field
+    fd.append("file", file);
+    if (parentId) fd.append("parentId", parentId);
+
+    const res = await axios.post(`${API_BASE}/api/file/upload`, fd, {
+      headers: {
+        ...authHeaders,
+        "Content-Type": "multipart/form-data",
+      },
+    });
+    return normalizeFile(res.data?.data || res.data, API_BASE);
   };
 
-  // ---------- File ops (with QUOTA ENFORCEMENT) ----------
-  const addUploadedFiles = (fileList, baseParentId = null) => {
+  // Upload many; also supports folder uploads (webkitRelativePath)
+  const addUploadedFiles = async (fileList, baseParentId = null) => {
     const picked = Array.from(fileList || []);
     if (!picked.length) return [];
 
-    // total bytes to add (even works for nested folder uploads)
+    // quota check
     const bytesToAdd = picked.reduce((s, f) => s + (f?.size || 0), 0);
-
-    // hard block if upload would exceed quota
     if (usedBytes + bytesToAdd > quotaBytes) {
       showToast("Storage is full. Please get more storage to upload.", "error");
       return [];
     }
 
-    const now = Date.now();
-    const anyNested = picked.some(
+    // if any has nested path, we create missing folders before upload
+    const hasNested = picked.some(
       (f) => (f.webkitRelativePath || "").split("/").filter(Boolean).length > 1
     );
 
-    if (!anyNested) {
-      const toAdd = picked.map((f) => ({
-        id: crypto?.randomUUID?.() ?? `${now}-${f.name}-${Math.random().toString(36).slice(2, 6)}`,
-        parentId: baseParentId ?? null,
-        name: f.name,
-        size: f.size ?? 0,
-        mime: f.type || "application/octet-stream",
-        createdAt: now,
-        updatedAt: now,
-        lastModified: f.lastModified || now,
-        path: f.webkitRelativePath || f.name,
-        url: URL.createObjectURL(f),
-        share: { access: "restricted", role: "viewer" },
-      }));
-      setFiles((prev) => [...toAdd, ...prev]);
-      return toAdd;
+    const createdFiles = [];
+
+    if (!hasNested) {
+      // simple multi-file upload to baseParentId
+      for (const f of picked) {
+        try {
+          const one = await uploadOne(f, baseParentId);
+          if (one) createdFiles.push(one);
+        } catch (err) {
+          console.error("upload failed", err?.response?.data || err.message);
+        }
+      }
+      await fetchFiles();
+      return createdFiles;
     }
 
-    // -------- Folder upload (build hierarchy) --------
-    const cache = new Map();
-    const newFolders = [];
-    const newFiles = [];
+    // nested: ensure folder chain exists on server
+    const ensureCache = new Map(); // key: `${pid}|${name}` -> folderId
 
     const findExisting = (pid, name) =>
-      folders.find((f) => (f.parentId ?? null) === (pid ?? null) && f.name === name)?.id;
+      visibleFolders.find(
+        (f) => (f.parentId ?? null) === (pid ?? null) && f.name === name
+      )?.id;
 
-    const ensureFolder = (parentId, name) => {
-      const key = `${parentId ?? "root"}|${name}`;
-      if (cache.has(key)) return cache.get(key);
-      const existingId = findExisting(parentId, name);
-      if (existingId) {
-        cache.set(key, existingId);
-        return existingId;
+    const ensureFolderId = async (pid, name) => {
+      const key = `${pid ?? "root"}|${name}`;
+      if (ensureCache.has(key)) return ensureCache.get(key);
+
+      let id = findExisting(pid, name);
+      if (!id) {
+        const created = await addFolder(name, pid ?? null);
+        id = created?.id;
+        // local state already updated in addFolder
       }
-      const id =
-        crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      newFolders.push({
-        id,
-        parentId: parentId ?? null,
-        name: name?.trim() || "Untitled folder",
-        createdAt: now,
-        updatedAt: now,
-        share: { access: "restricted", role: "viewer" },
-      });
-      cache.set(key, id);
+      if (id) ensureCache.set(key, id);
       return id;
     };
 
-    picked.forEach((f) => {
-      const rel = (f.webkitRelativePath || f.name).split("/").filter(Boolean);
-      const dirs = rel.slice(0, -1);
-      const fileName = rel[rel.length - 1];
+    for (const file of picked) {
+      const parts = (file.webkitRelativePath || file.name).split("/").filter(Boolean);
+      const dirParts = parts.slice(0, -1);
+      const filename = parts[parts.length - 1];
 
-      let currentParent = baseParentId ?? null;
-      for (const seg of dirs) currentParent = ensureFolder(currentParent, seg);
+      let pid = baseParentId ?? null;
+      for (const seg of dirParts) {
+        // eslint-disable-next-line no-await-in-loop
+        pid = await ensureFolderId(pid, seg);
+      }
 
-      newFiles.push({
-        id: crypto?.randomUUID?.() ?? `${now}-${fileName}-${Math.random().toString(36).slice(2, 6)}`,
-        parentId: currentParent ?? null,
-        name: fileName,
-        size: f.size ?? 0,
-        mime: f.type || "application/octet-stream",
-        createdAt: now,
-        updatedAt: now,
-        lastModified: f.lastModified || now,
-        path: f.webkitRelativePath || f.name,
-        url: URL.createObjectURL(f),
-        share: { access: "restricted", role: "viewer" },
-      });
-    });
+      const fLike = new File([file], filename, { type: file.type, lastModified: file.lastModified });
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const created = await uploadOne(fLike, pid ?? null);
+        if (created) createdFiles.push(created);
+      } catch (err) {
+        console.error("upload nested failed", err?.response?.data || err.message);
+      }
+    }
 
-    if (newFolders.length) setFolders((prev) => [...newFolders, ...prev]);
-    if (newFiles.length) setFiles((prev) => [...newFiles, ...prev]);
-
-    return newFiles;
+    await refreshAll();
+    return createdFiles;
   };
 
-  const renameFile = (id, name) =>
-    setFiles((list) =>
-      list.map((f) =>
-        f.id === id ? { ...f, name: name.trim() || f.name, updatedAt: Date.now() } : f
-      )
-    );
-
-  const moveFileToBin = (id) => {
-    setFiles((list) => list.filter((x) => x.id !== id));
-    setFilesBin((bin) => [...bin, files.find((x) => x.id === id)]);
-  };
-
-  // ---------- Share ops ----------
-  const setFileShare = (id, nextShare) =>
-    setFiles((list) =>
-      list.map((f) =>
-        f.id === id
-          ? { ...f, share: { ...f.share, ...nextShare }, updatedAt: Date.now() }
-          : f
-      )
-    );
-
-  const setFolderShare = (id, nextShare) =>
-    setFolders((list) =>
-      list.map((f) =>
-        f.id === id
-          ? { ...f, share: { ...(f.share || {}), ...nextShare }, updatedAt: Date.now() }
-          : f
-      )
-    );
-
-  // ---------- Bin ops ----------
-  const restoreFolder = (id) => {
-    setFolderBin((bin) => {
-      const item = bin.find((x) => x.id === id);
-      if (!item) return bin;
-      setFolders((list) =>
-        list.some((f) => f.id === id)
-          ? list
-          : [{ ...item, deletedAt: undefined, updatedAt: Date.now() }, ...list]
+  const renameFile = async (id, name) => {
+    const next = name?.trim();
+    if (!next) return;
+    try {
+      await axios.put(
+        `${API_BASE}/api/file/rename/${id}`,
+        { filename: next },
+        { headers: { "Content-Type": "application/json", ...authHeaders } }
       );
-      return bin.filter((x) => x.id !== id);
-    });
-  };
-
-  const restoreFile = (id) => {
-    setFilesBin((bin) => {
-      const item = bin.find((x) => x.id === id);
-      if (!item) return bin;
       setFiles((list) =>
-        list.some((f) => f.id === id)
-          ? list
-          : [{ ...item, deletedAt: undefined, updatedAt: Date.now() }, ...list]
+        list.map((f) => (f.id === id ? { ...f, name: next, updatedAt: Date.now() } : f))
       );
-      return bin.filter((x) => x.id !== id);
-    });
-  };
-
-  const deleteForever = (kind, id) => {
-    if (kind === "folder") {
-      setFolderBin((bin) => bin.filter((x) => x.id !== id));
-    } else {
-      setFilesBin((bin) => {
-        const item = bin.find((x) => x.id === id);
-        try {
-          if (item?.url) URL.revokeObjectURL(item.url);
-        } catch {}
-        return bin.filter((x) => x.id !== id);
-      });
+    } catch (err) {
+      console.error("renameFile failed", err?.response?.data || err.message);
+      showToast("Rename failed.", "error");
     }
   };
 
-  const emptyBin = () => {
+  // Soft delete → bin
+  const moveFileToBin = async (id) => {
     try {
-      filesBin.forEach((f) => {
-        if (f?.url) URL.revokeObjectURL(f.url);
-      });
-    } catch {}
-    setFolderBin([]);
-    setFilesBin([]);
+      await axios.put(`${API_BASE}/api/file/bin/${id}`, null, { headers: authHeaders });
+      await fetchFiles();
+    } catch (err) {
+      console.error("moveFileToBin failed", err?.response?.data || err.message);
+      showToast("Move to bin failed.", "error");
+    }
   };
 
-  // ---------- Nested helpers ----------
+  const restoreFile = async (id) => {
+    try {
+      await axios.put(`${API_BASE}/api/file/restore/${id}`, null, {
+        headers: authHeaders,
+      });
+      await fetchFiles();
+    } catch (err) {
+      console.error("restoreFile failed", err?.response?.data || err.message);
+      showToast("Restore failed.", "error");
+    }
+  };
+
+  const deleteFileForever = async (id) => {
+    try {
+      await axios.delete(`${API_BASE}/api/file/permanent/${id}`, {
+        headers: authHeaders,
+      });
+      await fetchFiles();
+    } catch (err) {
+      console.error("deleteFileForever failed", err?.response?.data || err.message);
+      showToast("Permanent delete failed.", "error");
+    }
+  };
+
+  const setFileShare = async (id, nextShare) => {
+    try {
+      await axios.put(`${API_BASE}/api/file/${id}/share`, nextShare, {
+        headers: { "Content-Type": "application/json", ...authHeaders },
+      });
+      setFiles((list) =>
+        list.map((f) =>
+          f.id === id ? { ...f, share: { ...(f.share || {}), ...nextShare } } : f
+        )
+      );
+    } catch (err) {
+      console.error("setFileShare failed", err?.response?.data || err.message);
+      showToast("Share update failed.", "error");
+    }
+  };
+
+  // Optional if your API supports folder share too; otherwise this is client-only
+  const setFolderShare = (id, nextShare) =>
+    setFolders((list) =>
+      list.map((f) =>
+        f.id === id ? { ...f, share: { ...(f.share || {}), ...nextShare } } : f
+      )
+    );
+
+  /* -------------------------------- Bin ops --------------------------- */
+
+  const deleteForever = async (kind, id) => {
+    if (kind === "folder") return deleteFolderForever(id);
+    return deleteFileForever(id);
+  };
+
+  const emptyBin = async () => {
+    const ops = [
+      ...folderBin.map((f) => deleteFolderForever(f.id)),
+      ...filesBin.map((f) => deleteFileForever(f.id)),
+    ];
+    await Promise.allSettled(ops);
+    await refreshAll();
+  };
+
+  /* --------------------------- Navigation helpers --------------------- */
+
   const getChildren = (folderId = null) => {
-    const childFolders = folders.filter(
+    const childFolders = visibleFolders.filter(
       (f) => (f.parentId ?? null) === (folderId ?? null)
     );
-    const childFiles = files.filter((f) => (f.parentId ?? null) === (folderId ?? null));
+    const childFiles = visibleFiles.filter(
+      (f) => (f.parentId ?? null) === (folderId ?? null)
+    );
     return { childFolders, childFiles };
   };
 
   const getPath = (folderId = null) => {
     if (folderId == null) return [];
-    const map = new Map(folders.map((f) => [f.id, f]));
+    const map = new Map(visibleFolders.map((f) => [f.id, f]));
     const path = [];
     let cur = map.get(folderId);
     while (cur) {
@@ -298,7 +494,8 @@ export function FoldersProvider({ children }) {
     return path.reverse();
   };
 
-  // ---------- Download helpers ----------
+  /* ----------------------------- Downloads ---------------------------- */
+
   const downloadByUrl = (url, name = "download") => {
     if (!url) {
       showToast("No download data available", "error");
@@ -313,7 +510,7 @@ export function FoldersProvider({ children }) {
   };
 
   const downloadFolderZip = async (folderId) => {
-    const root = folders.find((f) => f.id === folderId);
+    const root = visibleFolders.find((f) => f.id === folderId);
     if (!root) {
       showToast("Folder not found", "error");
       return;
@@ -325,7 +522,7 @@ export function FoldersProvider({ children }) {
       const parts = [itemName];
       let pid = parentId ?? null;
       while (pid) {
-        const pf = folders.find((f) => f.id === pid);
+        const pf = visibleFolders.find((f) => f.id === pid);
         if (!pf) break;
         parts.unshift(pf.name);
         pid = pf.parentId ?? null;
@@ -337,9 +534,7 @@ export function FoldersProvider({ children }) {
     while (stack.length) {
       const current = stack.pop();
       const { childFolders, childFiles } = getChildren(current.id);
-
       childFolders.forEach((sf) => stack.push(sf));
-
       for (const file of childFiles) {
         if (!file.url) continue;
         try {
@@ -347,7 +542,7 @@ export function FoldersProvider({ children }) {
           const filePath = buildPath(file.name, file.parentId);
           zip.file(filePath, blob);
         } catch {
-          // skip unreadable
+          /* skip unreadable */
         }
       }
     }
@@ -357,80 +552,98 @@ export function FoldersProvider({ children }) {
     downloadByUrl(url, `${root.name}.zip`);
   };
 
-  // ---------- Toast ----------
+  /* ------------------------------- Toast ------------------------------ */
+
   const showToast = (msg, type = "success") => {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 2200);
   };
 
-  // ---------- Clean up everything (Drive + Bin) ----------
-  const cleanUpSpace = () => {
-    try {
-      files.forEach((f) => f?.url && URL.revokeObjectURL(f.url));
-      filesBin.forEach((f) => f?.url && URL.revokeObjectURL(f.url));
-    } catch {}
+  /* ----------------------------- Clean up ----------------------------- */
 
-    setFolders([]);
-    setFiles([]);
-    setFolderBin([]);
-    setFilesBin([]);
-
-    try {
-      localStorage.removeItem("folders:v1");
-      localStorage.removeItem("files:v1");
-      localStorage.removeItem("folders:bin:v1");
-      localStorage.removeItem("files:bin:v1");
-    } catch {}
-
+  const cleanUpSpace = async () => {
+    // Remove EVERYTHING: permanently delete all files/folders (including bin)
+    const ops = [
+      ...visibleFiles.map((f) => deleteFileForever(f.id)),
+      ...filesBin.map((f) => deleteFileForever(f.id)),
+      ...visibleFolders.map((f) => deleteFolderForever(f.id)),
+      ...folderBin.map((f) => deleteFolderForever(f.id)),
+    ];
+    await Promise.allSettled(ops);
+    await refreshAll();
     showToast("All Drive items removed.");
   };
 
-  // ---------- Buy/upgrade storage ----------
-  const addStoragePlan = (extraBytes) => {
-    setQuotaBytes((q) => q + extraBytes);
-    showToast("Storage upgraded.");
-  };
+  /* ------------------------------- Value ------------------------------ */
 
   const value = useMemo(
     () => ({
-      // data
-      folders,
-      files,
+      // state
+      folders: visibleFolders,
+      files: visibleFiles,
       folderBin,
       filesBin,
+
       // storage
       quotaBytes,
       usedBytes,
-      addStoragePlan,
-      // folder ops
+      addStoragePlan: (extra) => {
+        setQuotaBytes((q) => q + extra);
+        showToast("Storage upgraded.");
+      },
+
+      // folders (server)
       addFolder,
       renameFolder,
       moveFolderToBin,
       restoreFolder,
-      // file ops
-      addUploadedFiles,
+
+      // files (server)
+      addUploadedFiles, // upload
       renameFile,
       moveFileToBin,
       restoreFile,
-      // share
+
+      // shares
       setFileShare,
       setFolderShare,
-      // bin ops
+
+      // bin
       deleteForever,
       emptyBin,
-      // nested helpers
+
+      // navigation helpers
       getChildren,
       getPath,
+
       // download
       downloadByUrl,
       downloadFolderZip,
+
       // ui
       toast,
       showToast,
-      // maintenance
+
+      // misc
       cleanUpSpace,
+      activeFolderId,
+      setActiveFolderId,
+
+      // manual refresh
+      fetchFolders,
+      fetchFiles,
+      refreshAll,
     }),
-    [folders, files, folderBin, filesBin, quotaBytes, usedBytes, toast]
+    [
+      visibleFolders,
+      visibleFiles,
+      folderBin,
+      filesBin,
+      quotaBytes,
+      usedBytes,
+      toast,
+      activeFolderId,
+    ]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

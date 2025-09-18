@@ -3,14 +3,16 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
 import { FoldersProvider } from "./context/FoldersContext";
-import ErrorBoundary from "./components/ErrorBoundary";
 
+import { AuthProvider } from "./context/AuthContext";
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <ErrorBoundary>
-      <FoldersProvider>
-        <App />
-      </FoldersProvider>
-    </ErrorBoundary>
+  <AuthProvider>
+
+        <FoldersProvider>
+          <App />
+        </FoldersProvider>
+        </AuthProvider>
+
   </React.StrictMode>
 );

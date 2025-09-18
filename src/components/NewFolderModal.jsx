@@ -49,14 +49,11 @@ export default function NewFolderModal({
 
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
-      {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
-
-      {/* Modal */}
       <div
         ref={containerRef}
         role="dialog"
@@ -64,7 +61,6 @@ export default function NewFolderModal({
         className="relative w-full max-w-md rounded-2xl bg-white dark:bg-zinc-900 shadow-2xl
                    border border-black/10 dark:border-white/10 overflow-hidden animate-fadeIn"
       >
-        {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-black/10 dark:border-white/10">
           <h2 className="text-lg sm:text-xl font-semibold text-gray-900 dark:text-gray-100">
             Create New Folder
@@ -78,7 +74,6 @@ export default function NewFolderModal({
           </button>
         </div>
 
-        {/* Body */}
         <div className="px-5 py-6">
           <label
             htmlFor="folder-name"
@@ -100,7 +95,6 @@ export default function NewFolderModal({
           />
         </div>
 
-        {/* Footer */}
         <div className="flex justify-end gap-3 px-5 py-4 border-t border-black/10 dark:border-white/10">
           <button
             className="px-4 py-2 rounded-lg bg-gray-100 dark:bg-zinc-800 
